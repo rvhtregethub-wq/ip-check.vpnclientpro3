@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تست دقیق IP و موقعیت مکانی</title>
+    <style>
+        :root {
+            --bg-color: #070b14;
+            --card-bg: #101726;
+            --accent-cyan: #00f2fe;
+            --accent-blue: #4facfe;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --border-color: rgba(255, 255, 255, 0.08);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            background-image: 
+                radial-gradient(circle at 20% 20%, rgba(0, 242, 254, 0.1) 0%, transparent 45%),
+                radial-gradient(circle at 80% 80%, rgba(79, 172, 254, 0.1) 0%, transparent 45%);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .channel-header {
+            margin-bottom: 22px;
+            text-align: center;
+        }
+
+        .channel-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            background: linear-gradient(135deg, rgba(0, 242, 254, 0.14), rgba(79, 172, 254, 0.14));
+            border: 1px solid rgba(0, 242, 254, 0.45);
+            padding: 10px 26px;
+            border-radius: 50px;
+            text-decoration: none;
+            color: var(--text-main);
+            font-weight: 700;
+            font-size: 1.05rem;
+            box-shadow: 0 0 25px rgba(0, 242, 254, 0.2);
+            transition: all 0.3s ease;
+            direction: ltr;
+        }
+
+        .channel-badge:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 0 35px rgba(0, 242, 254, 0.4);
+            border-color: var(--accent-cyan);
+        }
+
+        .channel-badge svg {
+            width: 22px;
+            height: 22px;
+            fill: var(--accent-cyan);
+        }
+
+        .card-wrapper {
+            width: 100%;
+            max-width: 440px;
+            border-radius: 24px;
+            padding: 2px;
+            background: linear-gradient(135deg, var(--accent-cyan), rgba(255,255,255,0.05) 45%, rgba(255,255,255,0.05) 55%, var(--accent-blue));
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border-radius: 22px;
+            padding: 26px 22px;
+            text-align: center;
+        }
+
+        .status-ring {
+            position: relative;
+            width: 92px;
+            height: 92px;
+            margin: 0 auto 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .status-ring::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            border: 2px dashed var(--accent-cyan);
+            animation: spin 12s linear infinite;
+        }
+
+        @keyframes spin {
+            100% { transform: rotate(360deg); }
+        }
+
+        .flag-display {
+            font-size: 2.9rem;
+            line-height: 1;
+            z-index: 1;
+        }
+
+        .title {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+        }
+
+        .ip-box {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid var(--border-color);
+            padding: 12px 16px;
+            border-radius: 14px;
+            margin-bottom: 20px;
+            direction: ltr;
+        }
+
+        .ip-text {
+            font-size: 1.3rem;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            color: var(--accent-cyan);
+            word-break: break-all;
+        }
+
+        .copy-btn {
+            background: rgba(0, 242, 254, 0.15);
+            border: 1px solid rgba(0, 242, 254, 0.3);
+            color: var(--text-main);
+            padding: 6px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 600;
+            flex-shrink: 0;
+            margin-left: 8px;
+            transition: background 0.2s;
+        }
+
+        .copy-btn:hover {
+            background: rgba(0, 242, 254, 0.3);
+        }
+
+        .details-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 22px;
+        }
+
+        .detail-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.03);
+            padding: 12px 15px;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+        }
+
+        .detail-label {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+
+        .detail-value {
+            font-weight: 600;
+            font-size: 0.95rem;
+            color: var(--text-main);
+            direction: ltr;
+            text-align: left;
+            max-width: 62%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .refresh-btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 14px;
+            background: linear-gradient(90deg, var(--accent-cyan), var(--accent-blue));
+            color: #04070d;
+            font-weight: 800;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: opacity 0.2s, transform 0.1s;
+        }
+
+        .refresh-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .refresh-btn:hover:not(:disabled) {
+            opacity: 0.92;
+        }
+
+        .refresh-btn:active:not(:disabled) {
+            transform: scale(0.98);
+        }
+
+        .status-msg {
+            margin-top: 12px;
+            font-size: 0.78rem;
+            color: var(--text-muted);
+        }
+
+        .footer-note {
+            margin-top: 18px;
+            font-size: 0.82rem;
+            color: var(--text-muted);
+        }
+
+        .footer-note a {
+            color: var(--accent-cyan);
+            text-decoration: none;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <header class="channel-header">
+        <a href="https://t.me/vpnclientpro3" target="_blank" class="channel-badge">
+            <svg viewBox="0 0 24 24">
+                <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
+            </svg>
+            <span>@vpnclientpro3</span>
+        </a>
+    </header>
+
+    <main class="card-wrapper">
+        <div class="card">
+            <div class="status-ring">
+                <div class="flag-display" id="flag">🌐</div>
+            </div>
+
+            <div class="title">آدرس IP فعلی شما</div>
+            <div class="ip-box">
+                <span class="ip-text" id="ip">در حال شناسایی...</span>
+                <button class="copy-btn" id="copyBtn" onclick="copyIP()">کپی</button>
+            </div>
+
+            <div class="details-grid">
+                <div class="detail-item">
+                    <span class="detail-label">🌍 کشور:</span>
+                    <span class="detail-value" id="country">---</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">🏙️ شهر:</span>
+                    <span class="detail-value" id="city">---</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">📍 استان / منطقه:</span>
+                    <span class="detail-value" id="region">---</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">📡 دیتاسنتر / ISP:</span>
+                    <span class="detail-value" id="isp">---</span>
+                </div>
+            </div>
+
+            <button class="refresh-btn" id="refreshBtn" onclick="detectIP()">🔄 تست مجدد IP</button>
+            <div class="status-msg" id="sourceStatus">آماده بررسی...</div>
+        </div>
+    </main>
+
+    <footer class="footer-note">
+        کانال تلگرام ما: <a href="https://t.me/vpnclientpro3" target="_blank">@vpnclientpro3</a>
+    </footer>
+
+    <script>
+        const COUNTRY_MAP = {
+            DE: 'Germany | آلمان', NL: 'Netherlands | هلند', US: 'United States | آمریکا',
+            GB: 'United Kingdom | انگلیس', FR: 'France | فرانسه', FI: 'Finland | فنلاند',
+            TR: 'Turkey | ترکیه', AE: 'UAE | امارات', IR: 'Iran | ایران',
+            CA: 'Canada | کانادا', SE: 'Sweden | سوئد', CH: 'Switzerland | سوئیس',
+            AT: 'Austria | اتریش', PL: 'Poland | لهستان', IT: 'Italy | ایتالیا',
+            ES: 'Spain | اسپانیا', RU: 'Russia | روسیه', UA: 'Ukraine | اوکراین',
+            SG: 'Singapore | سنگاپور', JP: 'Japan | ژاپن', KR: 'South Korea | کره جنوبی',
+            HK: 'Hong Kong | هنگ‌کنگ', IN: 'India | هند', AU: 'Australia | استرالیا',
+            BR: 'Brazil | برزیل', RO: 'Romania | رومانی', BG: 'Bulgaria | بلغارستان',
+            CZ: 'Czechia | چک', NO: 'Norway | نروژ', DK: 'Denmark | دانمارک',
+            BE: 'Belgium | بلژیک', IE: 'Ireland | ایرلند', LU: 'Luxembourg | لوکزامبورگ',
+            LV: 'Latvia | لتونی', LT: 'Lithuania | لیتوانی', EE: 'Estonia | استونی',
+            MD: 'Moldova | مولداوی', AM: 'Armenia | ارمنستان', GE: 'Georgia | گرجستان',
+            AZ: 'Azerbaijan | آذربایجان', IQ: 'Iraq | عراق', QA: 'Qatar | قطر',
+            BH: 'Bahrain | بحرین', KW: 'Kuwait | کویت', OM: 'Oman | عمان',
+            SA: 'Saudi Arabia | عربستان', CN: 'China | چین', TW: 'Taiwan | تایوان'
+        };
+
+        let isRunning = false;
+
+        function isValidCountryCode(code) {
+            return typeof code === 'string' && /^[A-Z]{2}$/i.test(code) && !['XX', 'T1'].includes(code.toUpperCase());
+        }
+
+        function getFlagEmoji(countryCode) {
+            if (!isValidCountryCode(countryCode)) return '🌐';
+            return countryCode
+                .toUpperCase()
+                .split('')
+                .map(char => 127397 + char.charCodeAt(0))
+                .reduce((acc, cp) => acc + String.fromCodePoint(cp), '');
+        }
+
+        function getCountryName(code, fallbackName) {
+            if (!isValidCountryCode(code)) return fallbackName || 'نامشخص';
+            const upper = code.toUpperCase();
+            return COUNTRY_MAP[upper] || fallbackName || upper;
+        }
+
+        async function fetchJsonWithTimeout(url, timeout = 2600) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeout);
+            try {
+                const res = await fetch(url, {
+                    signal: controller.signal,
+                    cache: 'no-store'
+                });
+                clearTimeout(timer);
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return await res.json();
+            } catch (err) {
+                clearTimeout(timer);
+                throw err;
+            }
+        }
+
+        async function fetchTextWithTimeout(url, timeout = 2600) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeout);
+            try {
+                const res = await fetch(url, {
+                    signal: controller.signal,
+                    cache: 'no-store'
+                });
+                clearTimeout(timer);
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return await res.text();
+            } catch (err) {
+                clearTimeout(timer);
+                throw err;
+            }
+        }
+
+        async function lookupGeoByIP(ip) {
+            const providers = [
+                async () => {
+                    const d = await fetchJsonWithTimeout(`https://ipwho.is/${encodeURIComponent(ip)}`, 2400);
+                    if (d && d.success && isValidCountryCode(d.country_code)) {
+                        return {
+                            countryCode: d.country_code,
+                            countryName: d.country,
+                            city: d.city,
+                            region: d.region,
+                            isp: d.connection?.isp || d.connection?.org
+                        };
+                    }
+                    throw new Error('no geo');
+                },
+                async () => {
+                    const d = await fetchJsonWithTimeout(`https://api.ipapi.is/?q=${encodeURIComponent(ip)}`, 2400);
+                    if (d && isValidCountryCode(d.location?.country_code)) {
+                        return {
+                            countryCode: d.location.country_code,
+                            countryName: d.location.country,
+                            city: d.location.city,
+                            region: d.location.state,
+                            isp: d.asn?.org || d.company?.name
+                        };
+                    }
+                    throw new Error('no geo');
+                },
+                async () => {
+                    const d = await fetchJsonWithTimeout(`https://freeipapi.com/api/json/${encodeURIComponent(ip)}`, 2400);
+                    if (d && isValidCountryCode(d.countryCode)) {
+                        return {
+                            countryCode: d.countryCode,
+                            countryName: d.countryName,
+                            city: d.cityName,
+                            region: d.regionName,
+                            isp: d.asnOrganization
+                        };
+                    }
+                    throw new Error('no geo');
+                },
+                async () => {
+                    const d = await fetchJsonWithTimeout(`https://ipinfo.io/${encodeURIComponent(ip)}/json`, 2400);
+                    if (d && isValidCountryCode(d.country)) {
+                        return {
+                            countryCode: d.country,
+                            countryName: '',
+                            city: d.city,
+                            region: d.region,
+                            isp: d.org
+                        };
+                    }
+                    throw new Error('no geo');
+                }
+            ];
+
+            for (const fn of providers) {
+                try {
+                    return await fn();
+                } catch (_) {}
+            }
+            return null;
+        }
+
+        function updateUI({ ip, countryCode, countryName, city, region, isp, source }) {
+            const validCode = isValidCountryCode(countryCode) ? countryCode.toUpperCase() : '';
+            document.getElementById('ip').textContent = ip || 'نامشخص';
+            document.getElementById('country').textContent = validCode
+                ? `${getCountryName(validCode, countryName)} (${validCode})`
+                : (countryName || 'نامشخص');
+            document.getElementById('city').textContent = city || 'نامشخص';
+            document.getElementById('region').textContent = region || 'نامشخص';
+            document.getElementById('isp').textContent = isp || 'نامشخص';
+            document.getElementById('flag').textContent = getFlagEmoji(validCode);
+            document.getElementById('sourceStatus').textContent = `وضعیت: متصل (${source})`;
+        }
+
+        async function detectIP() {
+            if (isRunning) return;
+            isRunning = true;
+
+            const ipEl = document.getElementById('ip');
+            const flagEl = document.getElementById('flag');
+            const statusEl = document.getElementById('sourceStatus');
+            const refreshBtn = document.getElementById('refreshBtn');
+
+            refreshBtn.disabled = true;
+            ipEl.textContent = 'در حال دریافت...';
+            flagEl.textContent = '⏳';
+            document.getElementById('country').textContent = '---';
+            document.getElementById('city').textContent = '---';
+            document.getElementById('region').textContent = '---';
+            document.getElementById('isp').textContent = '---';
+            statusEl.textContent = 'در حال ارتباط با سرورهای تشخیص موقعیت...';
+
+            let foundIP = '';
+            let foundGeo = null;
+            let sourceName = '';
+
+            // بررسی هم‌زمان چند منبع سریع برای جلوگیری از گیر کردن طولانی
+            const tasks = [
+                (async () => {
+                    const d = await fetchJsonWithTimeout('https://api.ipapi.is/', 2600);
+                    if (d && d.ip) {
+                        return {
+                            ip: d.ip,
+                            countryCode: isValidCountryCode(d.location?.country_code) ? d.location.country_code : '',
+                            countryName: d.location?.country || '',
+                            city: d.location?.city || '',
+                            region: d.location?.state || '',
+                            isp: d.asn?.org || d.company?.name || '',
+                            source: 'سرور ۱'
+                        };
+                    }
+                    throw new Error('invalid');
+                })(),
+                (async () => {
+                    const d = await fetchJsonWithTimeout('https://ipwho.is/', 2600);
+                    if (d && d.ip) {
+                        return {
+                            ip: d.ip,
+                            countryCode: isValidCountryCode(d.country_code) ? d.country_code : '',
+                            countryName: d.country || '',
+                            city: d.city || '',
+                            region: d.region || '',
+                            isp: d.connection?.isp || d.connection?.org || '',
+                            source: 'سرور ۲'
+                        };
+                    }
+                    throw new Error('invalid');
+                })(),
+                (async () => {
+                    const d = await fetchJsonWithTimeout('https://freeipapi.com/api/json', 2600);
+                    if (d && d.ipAddress) {
+                        return {
+                            ip: d.ipAddress,
+                            countryCode: isValidCountryCode(d.countryCode) ? d.countryCode : '',
+                            countryName: d.countryName || '',
+                            city: d.cityName || '',
+                            region: d.regionName || '',
+                            isp: d.asnOrganization || '',
+                            source: 'سرور ۳'
+                        };
+                    }
+                    throw new Error('invalid');
+                })(),
+                (async () => {
+                    const txt = await fetchTextWithTimeout('https://www.cloudflare.com/cdn-cgi/trace', 2600);
+                    const cf = {};
+                    txt.split('\n').forEach(line => {
+                        const idx = line.indexOf('=');
+                        if (idx > 0) {
+                            cf[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+                        }
+                    });
+                    if (cf.ip) {
+                        return {
+                            ip: cf.ip,
+                            countryCode: isValidCountryCode(cf.loc) ? cf.loc : '',
+                            countryName: '',
+                            city: '',
+                            region: '',
+                            isp: 'Cloudflare',
+                            source: 'کلودفلر'
+                        };
+                    }
+                    throw new Error('invalid');
+                })()
+            ];
+
+            const settled = await Promise.allSettled(tasks);
+            for (const item of settled) {
+                if (item.status === 'fulfilled' && item.value?.ip) {
+                    foundIP = foundIP || item.value.ip;
+                    if (!foundGeo || (!foundGeo.countryCode && item.value.countryCode)) {
+                        foundGeo = item.value;
+                        sourceName = item.value.source;
+                    }
+                    if (foundGeo && foundGeo.countryCode) break;
+                }
+            }
+
+            if (foundIP) {
+                if (!foundGeo || !foundGeo.countryCode) {
+                    statusEl.textContent = 'IP پیدا شد، در حال دریافت کشور...';
+                    const extraGeo = await lookupGeoByIP(foundIP);
+                    if (extraGeo) {
+                        foundGeo = {
+                            ip: foundIP,
+                            countryCode: extraGeo.countryCode || '',
+                            countryName: extraGeo.countryName || '',
+                            city: extraGeo.city || foundGeo?.city || '',
+                            region: extraGeo.region || foundGeo?.region || '',
+                            isp: extraGeo.isp || foundGeo?.isp || '',
+                            source: `${sourceName || 'IP'} + GeoIP`
+                        };
+                    } else {
+                        foundGeo = foundGeo || { ip: foundIP, source: sourceName || 'مستقیم' };
+                    }
+                }
+
+                updateUI(foundGeo);
+            } else {
+                ipEl.textContent = 'عدم دسترسی به IP';
+                flagEl.textContent = '❌';
+                statusEl.textContent = 'پاسخی از سرورها دریافت نشد (بررسی اینترنت، VPN یا بلاک بودن API)';
+            }
+
+            refreshBtn.disabled = false;
+            isRunning = false;
+        }
+
+        function copyIP() {
+            const ipText = document.getElementById('ip').textContent;
+            if (ipText && !ipText.includes('...') && !ipText.includes('دریافت') && !ipText.includes('عدم')) {
+                navigator.clipboard?.writeText(ipText).catch(() => {});
+                const btn = document.getElementById('copyBtn');
+                btn.textContent = 'کپی شد!';
+                setTimeout(() => btn.textContent = 'کپی', 1500);
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', detectIP);
+    </script>
+</body>
+</html>
