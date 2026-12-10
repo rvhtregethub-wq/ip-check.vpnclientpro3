@@ -13,6 +13,9 @@
             --text-main: #f8fafc;
             --text-muted: #94a3b8;
             --border-color: rgba(255, 255, 255, 0.08);
+            --ping-good: #22c55e;
+            --ping-mid: #f59e0b;
+            --ping-bad: #ef4444;
         }
 
         * {
@@ -193,6 +196,10 @@
             white-space: nowrap;
         }
 
+        .ping-good { color: var(--ping-good); font-weight: 800; }
+        .ping-mid  { color: var(--ping-mid); font-weight: 800; }
+        .ping-bad  { color: var(--ping-bad); font-weight: 800; }
+
         .refresh-btn {
             width: 100%;
             padding: 14px;
@@ -263,6 +270,10 @@
 
             <div class="details-grid">
                 <div class="detail-item">
+                    <span class="detail-label">⚡ پینگ سرور:</span>
+                    <span class="detail-value" id="ping">---</span>
+                </div>
+                <div class="detail-item">
                     <span class="detail-label">🌍 کشور:</span>
                     <span class="detail-value" id="country">---</span>
                 </div>
@@ -280,7 +291,7 @@
                 </div>
             </div>
 
-            <button class="refresh-btn" id="refreshBtn" onclick="detectIP()">🔄 تست مجدد IP</button>
+            <button class="refresh-btn" id="refreshBtn" onclick="detectIP()">🔄 تست مجدد IP و پینگ</button>
             <div class="status-msg" id="sourceStatus">آماده بررسی...</div>
         </div>
     </main>
@@ -290,6 +301,9 @@
     </footer>
 
     <script>
+        // در صورت داشتن اندپوینت اختصاصی (مثل Cloudflare Worker یا VPS API)، آدرس آن را اینجا بگذارید
+        const CUSTOM_PING_URL = '';
+
         const COUNTRY_MAP = {
             DE: 'Germany | آلمان', NL: 'Netherlands | هلند', US: 'United States | آمریکا',
             GB: 'United Kingdom | انگلیس', FR: 'France | فرانسه', FI: 'Finland | فنلاند',
@@ -330,44 +344,98 @@
             return COUNTRY_MAP[upper] || fallbackName || upper;
         }
 
-        async function fetchJsonWithTimeout(url, timeout = 2600) {
+        async function fetchWithTiming(url, timeout = 2600, mode = 'cors') {
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), timeout);
+            const start = performance.now();
             try {
                 const res = await fetch(url, {
                     signal: controller.signal,
-                    cache: 'no-store'
+                    cache: 'no-store',
+                    mode
                 });
                 clearTimeout(timer);
-                if (!res.ok) throw new Error('HTTP ' + res.status);
-                return await res.json();
+                const rtt = Math.round(performance.now() - start);
+                return { res, rtt };
             } catch (err) {
                 clearTimeout(timer);
                 throw err;
             }
         }
 
+        async function fetchJsonWithTimeout(url, timeout = 2600) {
+            const { res, rtt } = await fetchWithTiming(url, timeout, 'cors');
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            return { data, rtt };
+        }
+
         async function fetchTextWithTimeout(url, timeout = 2600) {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), timeout);
-            try {
-                const res = await fetch(url, {
-                    signal: controller.signal,
-                    cache: 'no-store'
-                });
-                clearTimeout(timer);
-                if (!res.ok) throw new Error('HTTP ' + res.status);
-                return await res.text();
-            } catch (err) {
-                clearTimeout(timer);
-                throw err;
+            const { res, rtt } = await fetchWithTiming(url, timeout, 'cors');
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const text = await res.text();
+            return { text, rtt };
+        }
+
+        // سنجش واقعی تأخیر شبکه (RTT) با چند نمونه و انتخاب کمترین/میانگین پایدار
+        async function measureRealPing(preferredEndpoint = '') {
+            if (CUSTOM_PING_URL) {
+                try {
+                    const sep = CUSTOM_PING_URL.includes('?') ? '&' : '?';
+                    const { rtt } = await fetchWithTiming(`${CUSTOM_PING_URL}${sep}t=${Date.now()}`, 3000, 'cors');
+                    return rtt;
+                } catch (_) {}
             }
+
+            const targets = preferredEndpoint
+                ? [preferredEndpoint, 'https://www.cloudflare.com/cdn-cgi/trace']
+                : ['https://www.cloudflare.com/cdn-cgi/trace'];
+
+            const samples = [];
+            for (const url of targets) {
+                for (let i = 0; i < 3; i++) {
+                    try {
+                        const sep = url.includes('?') ? '&' : '?';
+                        const { rtt } = await fetchWithTiming(`${url}${sep}_=${Date.now()}_${i}`, 2500, 'cors');
+                        if (rtt > 0 && rtt < 5000) samples.push(rtt);
+                    } catch (_) {}
+                }
+                if (samples.length >= 2) break;
+            }
+
+            if (!samples.length) return null;
+            samples.sort((a, b) => a - b);
+            const sum = samples.reduce((a, b) => a + b, 0);
+            return Math.round(sum / samples.length);
+        }
+
+        function renderPing(pingMs) {
+            const el = document.getElementById('ping');
+            el.classList.remove('ping-good', 'ping-mid', 'ping-bad');
+
+            if (pingMs === null || pingMs === undefined || Number.isNaN(pingMs)) {
+                el.textContent = 'نامشخص';
+                return;
+            }
+
+            let label = 'کند';
+            let cls = 'ping-bad';
+            if (pingMs <= 120) {
+                label = 'عالی';
+                cls = 'ping-good';
+            } else if (pingMs <= 250) {
+                label = 'متوسط';
+                cls = 'ping-mid';
+            }
+
+            el.classList.add(cls);
+            el.textContent = `${pingMs} ms (${label})`;
         }
 
         async function lookupGeoByIP(ip) {
             const providers = [
                 async () => {
-                    const d = await fetchJsonWithTimeout(`https://ipwho.is/${encodeURIComponent(ip)}`, 2400);
+                    const { data: d } = await fetchJsonWithTimeout(`https://ipwho.is/${encodeURIComponent(ip)}`, 2400);
                     if (d && d.success && isValidCountryCode(d.country_code)) {
                         return {
                             countryCode: d.country_code,
@@ -380,7 +448,7 @@
                     throw new Error('no geo');
                 },
                 async () => {
-                    const d = await fetchJsonWithTimeout(`https://api.ipapi.is/?q=${encodeURIComponent(ip)}`, 2400);
+                    const { data: d } = await fetchJsonWithTimeout(`https://api.ipapi.is/?q=${encodeURIComponent(ip)}`, 2400);
                     if (d && isValidCountryCode(d.location?.country_code)) {
                         return {
                             countryCode: d.location.country_code,
@@ -393,7 +461,7 @@
                     throw new Error('no geo');
                 },
                 async () => {
-                    const d = await fetchJsonWithTimeout(`https://freeipapi.com/api/json/${encodeURIComponent(ip)}`, 2400);
+                    const { data: d } = await fetchJsonWithTimeout(`https://freeipapi.com/api/json/${encodeURIComponent(ip)}`, 2400);
                     if (d && isValidCountryCode(d.countryCode)) {
                         return {
                             countryCode: d.countryCode,
@@ -406,7 +474,7 @@
                     throw new Error('no geo');
                 },
                 async () => {
-                    const d = await fetchJsonWithTimeout(`https://ipinfo.io/${encodeURIComponent(ip)}/json`, 2400);
+                    const { data: d } = await fetchJsonWithTimeout(`https://ipinfo.io/${encodeURIComponent(ip)}/json`, 2400);
                     if (d && isValidCountryCode(d.country)) {
                         return {
                             countryCode: d.country,
@@ -428,7 +496,7 @@
             return null;
         }
 
-        function updateUI({ ip, countryCode, countryName, city, region, isp, source }) {
+        function updateUI({ ip, countryCode, countryName, city, region, isp, source, ping }) {
             const validCode = isValidCountryCode(countryCode) ? countryCode.toUpperCase() : '';
             document.getElementById('ip').textContent = ip || 'نامشخص';
             document.getElementById('country').textContent = validCode
@@ -438,6 +506,7 @@
             document.getElementById('region').textContent = region || 'نامشخص';
             document.getElementById('isp').textContent = isp || 'نامشخص';
             document.getElementById('flag').textContent = getFlagEmoji(validCode);
+            renderPing(ping);
             document.getElementById('sourceStatus').textContent = `وضعیت: متصل (${source})`;
         }
 
@@ -453,20 +522,22 @@
             refreshBtn.disabled = true;
             ipEl.textContent = 'در حال دریافت...';
             flagEl.textContent = '⏳';
+            document.getElementById('ping').textContent = 'در حال سنجش...';
+            document.getElementById('ping').classList.remove('ping-good', 'ping-mid', 'ping-bad');
             document.getElementById('country').textContent = '---';
             document.getElementById('city').textContent = '---';
             document.getElementById('region').textContent = '---';
             document.getElementById('isp').textContent = '---';
-            statusEl.textContent = 'در حال ارتباط با سرورهای تشخیص موقعیت...';
+            statusEl.textContent = 'در حال ارتباط با سرورها و تست پینگ...';
 
             let foundIP = '';
             let foundGeo = null;
             let sourceName = '';
+            let measuredPing = null;
 
-            // بررسی هم‌زمان چند منبع سریع برای جلوگیری از گیر کردن طولانی
             const tasks = [
                 (async () => {
-                    const d = await fetchJsonWithTimeout('https://api.ipapi.is/', 2600);
+                    const { data: d, rtt } = await fetchJsonWithTimeout('https://api.ipapi.is/', 2600);
                     if (d && d.ip) {
                         return {
                             ip: d.ip,
@@ -475,13 +546,14 @@
                             city: d.location?.city || '',
                             region: d.location?.state || '',
                             isp: d.asn?.org || d.company?.name || '',
-                            source: 'سرور ۱'
+                            source: 'سرور ۱',
+                            ping: rtt
                         };
                     }
                     throw new Error('invalid');
                 })(),
                 (async () => {
-                    const d = await fetchJsonWithTimeout('https://ipwho.is/', 2600);
+                    const { data: d, rtt } = await fetchJsonWithTimeout('https://ipwho.is/', 2600);
                     if (d && d.ip) {
                         return {
                             ip: d.ip,
@@ -490,13 +562,14 @@
                             city: d.city || '',
                             region: d.region || '',
                             isp: d.connection?.isp || d.connection?.org || '',
-                            source: 'سرور ۲'
+                            source: 'سرور ۲',
+                            ping: rtt
                         };
                     }
                     throw new Error('invalid');
                 })(),
                 (async () => {
-                    const d = await fetchJsonWithTimeout('https://freeipapi.com/api/json', 2600);
+                    const { data: d, rtt } = await fetchJsonWithTimeout('https://freeipapi.com/api/json', 2600);
                     if (d && d.ipAddress) {
                         return {
                             ip: d.ipAddress,
@@ -505,13 +578,14 @@
                             city: d.cityName || '',
                             region: d.regionName || '',
                             isp: d.asnOrganization || '',
-                            source: 'سرور ۳'
+                            source: 'سرور ۳',
+                            ping: rtt
                         };
                     }
                     throw new Error('invalid');
                 })(),
                 (async () => {
-                    const txt = await fetchTextWithTimeout('https://www.cloudflare.com/cdn-cgi/trace', 2600);
+                    const { text: txt, rtt } = await fetchTextWithTimeout('https://www.cloudflare.com/cdn-cgi/trace', 2600);
                     const cf = {};
                     txt.split('\n').forEach(line => {
                         const idx = line.indexOf('=');
@@ -527,7 +601,8 @@
                             city: '',
                             region: '',
                             isp: 'Cloudflare',
-                            source: 'کلودفلر'
+                            source: 'کلودفلر',
+                            ping: rtt
                         };
                     }
                     throw new Error('invalid');
@@ -542,7 +617,10 @@
                         foundGeo = item.value;
                         sourceName = item.value.source;
                     }
-                    if (foundGeo && foundGeo.countryCode) break;
+                    if (measuredPing === null && typeof item.value.ping === 'number') {
+                        measuredPing = item.value.ping;
+                    }
+                    if (foundGeo && foundGeo.countryCode && measuredPing !== null) break;
                 }
             }
 
@@ -558,15 +636,24 @@
                             city: extraGeo.city || foundGeo?.city || '',
                             region: extraGeo.region || foundGeo?.region || '',
                             isp: extraGeo.isp || foundGeo?.isp || '',
-                            source: `${sourceName || 'IP'} + GeoIP`
+                            source: `${sourceName || 'IP'} + GeoIP`,
+                            ping: foundGeo?.ping ?? measuredPing
                         };
                     } else {
-                        foundGeo = foundGeo || { ip: foundIP, source: sourceName || 'مستقیم' };
+                        foundGeo = foundGeo || { ip: foundIP, source: sourceName || 'مستقیم', ping: measuredPing };
                     }
+                }
+
+                // سنجش دقیق‌تر پینگ پس از دریافت IP
+                const refinedPing = await measureRealPing();
+                if (refinedPing !== null) {
+                    foundGeo.ping = refinedPing;
                 }
 
                 updateUI(foundGeo);
             } else {
+                const fallbackPing = await measureRealPing();
+                renderPing(fallbackPing);
                 ipEl.textContent = 'عدم دسترسی به IP';
                 flagEl.textContent = '❌';
                 statusEl.textContent = 'پاسخی از سرورها دریافت نشد (بررسی اینترنت، VPN یا بلاک بودن API)';
